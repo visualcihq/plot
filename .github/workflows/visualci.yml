@@ -1,0 +1,35 @@
+name: VisualCI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  snapshots:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install
+      - name: Run the snapshot tests (a changed snapshot is written as a -changed file)
+        run: TZ=America/Los_Angeles pnpm exec vitest run test/plots || true
+        env:
+          CI: "true"
+      - name: Render every snapshot in Chromium
+        run: |
+          mkdir -p "$RUNNER_TEMP/render"
+          cp .github/visualci/render.mjs "$RUNNER_TEMP/render/"
+          (cd "$RUNNER_TEMP/render" && npm init -y >/dev/null && npm install --no-save playwright@1.57.0 && npx playwright install --with-deps chromium)
+          node "$RUNNER_TEMP/render/render.mjs"
+      - uses: DocSpring/visualci/clients/github-action@v0.2.33
+        with:
+          token: ${{ secrets.VISUALCI_TOKEN }}
+          upload: visualci-out
